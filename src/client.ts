@@ -16,8 +16,28 @@ import {
   RateLimitError,
 } from "./errors";
 
-const DEFAULT_BASE_URL = "https://youtubetranscript.dev/api/v2";
+const DEFAULT_BASE_URL = "https://www.youtubetranscript.dev/api/v2";
 const DEFAULT_TIMEOUT = 30_000;
+
+function encodePathSegment(value: string, label: string): string {
+  const trimmed = String(value ?? "").trim();
+  if (!trimmed || trimmed === "." || trimmed === ".." || /[/\\?#]/.test(trimmed)) {
+    throw new Error(`Invalid ${label}`);
+  }
+  return encodeURIComponent(trimmed);
+}
+
+function normalizeBaseUrl(rawUrl: string): string {
+  const parsed = new URL(rawUrl);
+  const isLocal =
+    parsed.hostname === "localhost" ||
+    parsed.hostname === "127.0.0.1" ||
+    parsed.hostname === "[::1]";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLocal)) {
+    throw new Error("baseUrl must use https:// (http:// is only allowed for localhost)");
+  }
+  return rawUrl.replace(/\/+$/, "");
+}
 
 export class YouTubeTranscript {
   private readonly apiKey: string;
@@ -40,7 +60,7 @@ export class YouTubeTranscript {
       );
     }
     this.apiKey = options.apiKey;
-    this.baseUrl = (options.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "");
+    this.baseUrl = normalizeBaseUrl(options.baseUrl || DEFAULT_BASE_URL);
     this.timeout = options.timeout || DEFAULT_TIMEOUT;
   }
 
@@ -110,7 +130,8 @@ export class YouTubeTranscript {
     if (options?.include_words) params.set("include_words", "true");
 
     const query = params.toString();
-    const path = `/jobs/${jobId}${query ? `?${query}` : ""}`;
+    const safeJobId = encodePathSegment(jobId, "jobId");
+    const path = `/jobs/${safeJobId}${query ? `?${query}` : ""}`;
     return this.get<TranscribeResponse>(path);
   }
 
@@ -122,7 +143,8 @@ export class YouTubeTranscript {
    * ```
    */
   async getBatch(batchId: string): Promise<BatchResponse> {
-    return this.get<BatchResponse>(`/batch/${batchId}`);
+    const safeBatchId = encodePathSegment(batchId, "batchId");
+    return this.get<BatchResponse>(`/batch/${safeBatchId}`);
   }
 
   /**
